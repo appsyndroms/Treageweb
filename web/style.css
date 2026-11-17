@@ -902,3 +902,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .site-menu-logout:hover { background: var(--surface2); color: var(--accent); }
 .site-menu-logout:disabled { opacity: .65; cursor: wait; }
 @media (min-width: 701px) { .hero .brand { padding-right: 120px; } }
+.quality-summary-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; margin-top: 18px; }
+.quality-summary-cards > .card { display: flex; min-width: 0; flex-direction: column; }
+.quality-summary-cards .stat-value { overflow-wrap: normal; white-space: nowrap; }
+.quality-pair { display: grid; flex: 1; align-content: center; gap: 12px; margin-top: 10px; }
+.quality-pair-row { display: grid; min-width: 0; gap: 4px; padding-top: 9px; border-top: 1px solid var(--border); }
+.quality-pair-row span { color: var(--muted); font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.quality-pair-row strong { color: var(--text); font-size: clamp(21px, 2vw, 28px); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
+@media (max-width: 980px) { .quality-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .quality-summary-cards { grid-template-columns: minmax(0, 1fr); } }
