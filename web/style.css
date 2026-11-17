@@ -853,6 +853,7 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .project-switcher nav a { padding: 9px 10px; border-radius: 5px; color: var(--text); text-decoration: none; }
 .project-switcher nav a:hover, .project-switcher nav a[aria-current="page"] { background: var(--surface2); color: var(--accent); }
+.project-switcher nav hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
 @media (max-width: 700px) { .hero > .container { padding-top: 50px; } }
 
 /* Shared signal overview. */
