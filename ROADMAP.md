@@ -21,3 +21,7 @@ eller komplettera källornas analys.
   täckningsorsaker instrumentvis.
 - Visa Treages mappningsluckor och mogna utfall per 5/20/60 handelsdagar.
 - Behåll separata statusar för moduler som inte ingår i den dagliga kedjan.
+- [x] Visa Treages verifierade CapitalActions-resultat på en egen
+  `dist/capitalactions/`-sida med instrumentstatus, orsakskoder och protokoll 009
+  från samma batch som Treage analyserade. Detta är en läsvy, inte en separat
+  CapitalActions-insamlingswebb.

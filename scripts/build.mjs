@@ -29,18 +29,19 @@ files['treageweb-style.css'] = {
   type: types['.css'],
   body: await readFile(new URL('../web/style.css', import.meta.url)),
 };
-const projects = ['treage', 'blankdiss', 'reports', 'insider'].filter(name => files[name + '/index.html']);
+const projects = ['treage', 'blankdiss', 'reports', 'insider', 'capitalactions'].filter(name => files[name + '/index.html']);
 if (!projects.length) throw new Error('dist saknar webbplatser med index.html; ingen tom webb publiceras.');
 for (const name of ['index.html', '404.html', 'sw.js', 'gate.html', 'gate.js', 'session.js', 'treageweb-menu.js']) {
   if (files[name]) throw new Error('Reserverat filnamn i dist: ' + name);
 }
-const labels = { treage: 'Treage', blankdiss: 'Blankdiss', reports: 'Reports', insider: 'Insider' };
-const childProjects = ['blankdiss', 'reports', 'insider'];
+const labels = { treage: 'Treage', blankdiss: 'Blankdiss', reports: 'Reports', insider: 'Insider', capitalactions: 'Kapitalallokering' };
+const childProjects = ['blankdiss', 'reports', 'insider', 'capitalactions'];
 const descriptions = {
-  treage: 'Sammanvägning och tvärkällsanalys av Blankdiss, Reports och Insider.',
+  treage: 'Sammanvägning och tvärkällsanalys av Blankdiss, Reports, Insider och Kapitalallokering.',
   blankdiss: 'Blankningsdata, händelser och blankningsbaserade analyser.',
   reports: 'Rapporter, konsensus och kursreaktioner.',
   insider: 'Insynstransaktioner och insiderbaserade analyser.',
+  capitalactions: 'Kapitalhändelser och deras instrumentvisa källresultat i Treage.',
 };
 const projectCard = (name, featured = false) => {
   const available = projects.includes(name);
@@ -54,14 +55,24 @@ const projectMenu = projectCard('treage', true) + childProjects.map(name => proj
 let treageStatus = {};
 if (files['treage/signal_status.json']) treageStatus = JSON.parse(files['treage/signal_status.json'].body.toString('utf8'));
 const signalCount = treageStatus.active_signals === 0 ? '0' : '—';
-const candidateCount = Number.isInteger(treageStatus.candidate_count) ? treageStatus.candidate_count : '—';
-const overview = `<section class="cards signal-overview" aria-label="Signalöversikt"><article class="card"><div class="eyebrow">Köpsignaler</div><div class="stat-value"><a class="signal-count buy" href="./treage/koplage.html">${signalCount}</a></div><p>Aktuella och validerade</p></article><article class="card"><div class="eyebrow">Säljsignaler</div><div class="stat-value"><a class="signal-count sell" href="./treage/saljlage.html">${signalCount}</a></div><p>Aktuella och validerade</p></article><article class="card"><div class="eyebrow">Frysta forskningskandidater</div><div class="stat-value"><a href="./treage/bedomning.html">${candidateCount}</a></div><p>Upp- och nedgångsspår under uppföljning</p></article><article class="card"><div class="eyebrow">Informationskällor</div><div class="stat-value">3</div><p>Blankdiss, Reports och Insider</p></article></section>`;
+let treageProspectiveStatus = {};
+if (files['treage/prospective_status.json']) {
+  treageProspectiveStatus = JSON.parse(files['treage/prospective_status.json'].body.toString('utf8'));
+}
+// Candidate inventory is owned by the frozen prospective family. The signal
+// gate intentionally reports only active signals and does not duplicate it.
+const candidateCount = Number.isInteger(treageStatus.candidate_count)
+  ? treageStatus.candidate_count
+  : Number.isInteger(treageProspectiveStatus.candidate_count)
+    ? treageProspectiveStatus.candidate_count
+    : '—';
+const overview = `<section class="cards signal-overview" aria-label="Signalöversikt"><article class="card"><div class="eyebrow">Köpsignaler</div><div class="stat-value"><a class="signal-count buy" href="./treage/koplage.html">${signalCount}</a></div><p>Aktuella och validerade</p></article><article class="card"><div class="eyebrow">Säljsignaler</div><div class="stat-value"><a class="signal-count sell" href="./treage/saljlage.html">${signalCount}</a></div><p>Aktuella och validerade</p></article><article class="card"><div class="eyebrow">Frysta forskningskandidater</div><div class="stat-value"><a href="./treage/bedomning.html">${candidateCount}</a></div><p>Upp- och nedgångsspår under uppföljning</p></article><article class="card"><div class="eyebrow">Informationskällor</div><div class="stat-value">4</div><p>Blankdiss, Reports, Insider och Kapitalallokering</p></article></section>`;
 const coveragePanel = files['coverage-headlines.html']
   ? `<section class="panel"><div class="section-header"><span class="eyebrow">DATAKVALITET</span><h2>Täckning per modul</h2><p>Varje modul använder sitt eget täckningsmått och sin egen nämnare.</p></div>${files['coverage-headlines.html'].body.toString('utf8')}<p><a class="detail-link" href="./tackningsgrad.html">Se täckningsförändringar och åtgärdsorsaker →</a></p></section>`
   : '<section class="panel"><h2>Täckning per modul</h2><p>Ingen verifierad täckningsrapport finns i denna byggning.</p></section>';
 const mainMenu = projects.includes('treage') ? '<nav class="tabs" aria-label="Huvudmeny"><a class="tab active" aria-current="page" href="./">Hem</a><a class="tab" href="./treage/koplage.html">Köpläge</a><a class="tab" href="./treage/saljlage.html">Säljläge</a><a class="tab" href="./treage/events.html">Händelser</a><a class="tab" href="./treage/bedomning.html">Bedömning</a><a class="tab" href="./treage/sparbarhet.html">Bevakning</a></nav>' : '';
 const homeProjectMenu = projects.map(name => `<a href="${name === 'treage' ? './treage/' : `./${name}/`}">${labels[name]}</a>`).join('') + '<hr><a href="./tackningsgrad.html">Täckningsgrad</a><a href="./dataanalys.html">Dataanalys</a>';
-const home = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Treage sammanväger analyser från Blankdiss, Reports och Insider."><title>Treage – samlad analys</title><link rel="stylesheet" href="./treageweb-style.css"></head><body><a class="skip-link" href="#main">Till innehållet</a><header class="hero"><div class="container"><details class="project-switcher"><summary>Meny</summary><nav aria-label="Projektmeny">${homeProjectMenu}</nav></details><div class="brand">Treage<span class="brand-note">TVÄRKÄLLSANALYS</span></div><h1>Samlad analys av marknadens informationskällor</h1><p class="lead">Treage väger samman tidsstämplade resultat från Blankdiss, Reports och Insider och undersöker möjliga köp- och säljsignaler.</p>${mainMenu}</div></header><main id="main" class="container main-content">${overview}${coveragePanel}<section class="panel"><div class="section-header"><span class="eyebrow">SIGNALSTATUS</span><h2>Signalläget</h2><p>Historiska samband och experiment är undersökningsunderlag. En signal kräver en tydlig regel, tillräcklig datatäckning och prospektiv validering.</p></div></section><nav class="project-menu" aria-label="Öppna Treage och dess källprojekt">${projectMenu}</nav></main><footer class="container footer"><span>Treage · Tvärkällsanalys</span><button id="logout" type="button">Lås webben</button></footer></body></html>`;
+const home = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Treage sammanväger analyser från Blankdiss, Reports, Insider och Kapitalallokering."><title>Treage – samlad analys</title><link rel="stylesheet" href="./treageweb-style.css"></head><body><a class="skip-link" href="#main">Till innehållet</a><header class="hero"><div class="container"><details class="project-switcher"><summary>Meny</summary><nav aria-label="Projektmeny">${homeProjectMenu}</nav></details><div class="brand">Treage<span class="brand-note">TVÄRKÄLLSANALYS</span></div><h1>Samlad analys av marknadens informationskällor</h1><p class="lead">Treage väger samman tidsstämplade resultat från Blankdiss, Reports, Insider och Kapitalallokering och undersöker möjliga köp- och säljsignaler.</p>${mainMenu}</div></header><main id="main" class="container main-content">${overview}${coveragePanel}<section class="panel"><div class="section-header"><span class="eyebrow">SIGNALSTATUS</span><h2>Signalläget</h2><p>Historiska samband och experiment är undersökningsunderlag. En signal kräver en tydlig regel, tillräcklig datatäckning och prospektiv validering.</p></div></section><nav class="project-menu" aria-label="Öppna Treage och dess källprojekt">${projectMenu}</nav></main><footer class="container footer"><span>Treage · Tvärkällsanalys</span><button id="logout" type="button">Lås webben</button></footer></body></html>`;
 files['index.html'] = { type: types['.html'], body: Buffer.from(home) };
 // Every encrypted HTML page gets the same session controls, including child sites.
 for (const [relative, file] of Object.entries(files)) {
