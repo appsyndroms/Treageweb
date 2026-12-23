@@ -1,3 +1,4 @@
+import { assertDataScope } from './data-scope.mjs';
 import { readdir, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, pbkdf2Sync, createCipheriv, createHash } from 'node:crypto';
@@ -18,16 +19,25 @@ async function collect(dir, prefix = '') {
     const relative = prefix + entry.name;
     if (entry.isSymbolicLink()) throw new Error('Symboliska länkar tillåts inte i dist.');
     if (entry.isDirectory()) await collect(path.join(dir, entry.name), relative + '/');
-    else if (entry.isFile()) files[relative] = {
-      type: types[path.extname(entry.name).toLowerCase()] || 'application/octet-stream',
-      body: await readFile(path.join(dir, entry.name)),
-    };
+    else if (entry.isFile()) {
+      const body=await readFile(path.join(dir, entry.name));
+      if (entry.name.endsWith('.json')) assertDataScope(JSON.parse(body.toString('utf8')),relative);
+      files[relative] = { type: types[path.extname(entry.name).toLowerCase()] || 'application/octet-stream', body };
+    }
   }
 }
 await collect(input);
 files['treageweb-style.css'] = {
   type: types['.css'],
   body: await readFile(new URL('../web/style.css', import.meta.url)),
+};
+files['treage-logo-transparent.png'] = {
+  type: types['.png'],
+  body: await readFile(new URL('../web/treage-logo-transparent.png', import.meta.url)),
+};
+files['treage-brand.css'] = {
+  type: types['.css'],
+  body: await readFile(new URL('../web/branding.css', import.meta.url)),
 };
 const projects = ['treage', 'blankdiss', 'reports', 'insider', 'capitalactions'].filter(name => files[name + '/index.html']);
 if (!projects.length) throw new Error('dist saknar webbplatser med index.html; ingen tom webb publiceras.');
@@ -71,15 +81,21 @@ const coveragePanel = files['coverage-headlines.html']
   ? `<section class="panel"><div class="section-header"><span class="eyebrow">DATAKVALITET</span><h2>Täckning per modul</h2><p>Varje modul använder sitt eget täckningsmått och sin egen nämnare.</p></div>${files['coverage-headlines.html'].body.toString('utf8')}<p><a class="detail-link" href="./tackningsgrad.html">Se täckningsförändringar och åtgärdsorsaker →</a></p></section>`
   : '<section class="panel"><h2>Täckning per modul</h2><p>Ingen verifierad täckningsrapport finns i denna byggning.</p></section>';
 const mainMenu = projects.includes('treage') ? '<nav class="tabs" aria-label="Huvudmeny"><a class="tab active" aria-current="page" href="./">Hem</a><a class="tab" href="./treage/koplage.html">Köpläge</a><a class="tab" href="./treage/saljlage.html">Säljläge</a><a class="tab" href="./treage/events.html">Händelser</a><a class="tab" href="./treage/bedomning.html">Bedömning</a><a class="tab" href="./treage/sparbarhet.html">Bevakning</a></nav>' : '';
-const homeProjectMenu = projects.map(name => `<a href="${name === 'treage' ? './treage/' : `./${name}/`}">${labels[name]}</a>`).join('') + '<hr><a href="./tackningsgrad.html">Täckningsgrad</a><a href="./dataanalys.html">Dataanalys</a>';
-const home = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Treage sammanväger analyser från Blankdiss, Reports, Insider och Kapitalallokering."><title>Treage – samlad analys</title><link rel="stylesheet" href="./treageweb-style.css"></head><body><a class="skip-link" href="#main">Till innehållet</a><header class="hero"><div class="container"><details class="project-switcher"><summary>Meny</summary><nav aria-label="Projektmeny">${homeProjectMenu}</nav></details><div class="brand">Treage<span class="brand-note">TVÄRKÄLLSANALYS</span></div><h1>Samlad analys av marknadens informationskällor</h1><p class="lead">Treage väger samman tidsstämplade resultat från Blankdiss, Reports, Insider och Kapitalallokering och undersöker möjliga köp- och säljsignaler.</p>${mainMenu}</div></header><main id="main" class="container main-content">${overview}${coveragePanel}<section class="panel"><div class="section-header"><span class="eyebrow">SIGNALSTATUS</span><h2>Signalläget</h2><p>Historiska samband och experiment är undersökningsunderlag. En signal kräver en tydlig regel, tillräcklig datatäckning och prospektiv validering.</p></div></section><nav class="project-menu" aria-label="Öppna Treage och dess källprojekt">${projectMenu}</nav></main><footer class="container footer"><span>Treage · Tvärkällsanalys</span><button id="logout" type="button">Lås webben</button></footer></body></html>`;
+const homeProjectMenu = projects.map(name => `<a href="${name === 'treage' ? './treage/' : `./${name}/`}">${labels[name]}</a>`).join('') + '<hr><a href="./tackningsgrad.html">Täckningsgrad</a><a href="./dataanalys.html">Dataanalys</a><a href="./granskningsko.html">Granskningskö</a>';
+const home = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Treage sammanväger analyser från Blankdiss, Reports, Insider och Kapitalallokering."><title>Treage – samlad analys</title><link rel="stylesheet" href="./treageweb-style.css"></head><body><a class="skip-link" href="#main">Till innehållet</a><header class="hero"><div class="container"><details class="project-switcher"><summary>Meny</summary><nav aria-label="Projektmeny">${homeProjectMenu}</nav></details><div class="brand"><img class="brand-logo" src="./treage-logo-transparent.png" alt="Treage" width="1241" height="355"></div><h1>Samlad analys av marknadens informationskällor</h1><p class="lead">Treage väger samman tidsstämplade resultat från Blankdiss, Reports, Insider och Kapitalallokering och undersöker möjliga köp- och säljsignaler.</p>${mainMenu}</div></header><main id="main" class="container main-content">${overview}${coveragePanel}<section class="panel"><div class="section-header"><span class="eyebrow">SIGNALSTATUS</span><h2>Signalläget</h2><p>Historiska samband och experiment är undersökningsunderlag. En signal kräver en tydlig regel, tillräcklig datatäckning och prospektiv validering.</p></div></section><nav class="project-menu" aria-label="Öppna Treage och dess källprojekt">${projectMenu}</nav></main><footer class="container footer"><span>Treage · Tvärkällsanalys</span><button id="logout" type="button">Lås webben</button></footer></body></html>`;
 files['index.html'] = { type: types['.html'], body: Buffer.from(home) };
 // Every encrypted HTML page gets the same session controls, including child sites.
 for (const [relative, file] of Object.entries(files)) {
   if (!relative.endsWith('.html')) continue;
   const root = '../'.repeat(relative.split('/').length - 1) || './';
   const script = `<script src="${root}session.js" defer></script>`;
-  const html = file.body.toString('utf8');
+  let html = file.body.toString('utf8').replace(/<span\b[^>]*class=["'][^"']*\bbrand-note\b[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, '');
+  if (/<div\b[^>]*class=["']brand["'][^>]*>/.test(html)) {
+    html = html.replace(/(<div\b[^>]*class=["']brand["'][^>]*>)[\s\S]*?<\/div>/g,
+      (_, opening) => `${opening}<img class="brand-logo" src="${root}treage-logo-transparent.png" alt="Treage" width="1241" height="355"></div>`);
+    html = html.replace(/<link\b[^>]*href=["'][^"']*treage-brand\.css(?:\?[^"']*)?["'][^>]*>/g, '');
+    html = html.replace(/<\/head>/i, `<link rel="stylesheet" href="${root}treage-brand.css"></head>`);
+  }
   file.body = Buffer.from(/<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + '</body>') : html + script);
 }
 const salt = randomBytes(16), iterations = 600000;

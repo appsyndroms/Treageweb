@@ -11,6 +11,18 @@ on:
         description: Publicera uppdaterad webb med senaste kompletta kvällsunderlag
         type: boolean
         default: false
+      python_stage_id:
+        description: Exakt krypterat paket från verifierad ordinarie Python-körning
+        type: string
+        default: ""
+      stage_key_secret:
+        description: Tillfällig transportnyckel; inget nyckelvärde
+        type: string
+        default: ""
+      snapshot_sha:
+        description: Exakt oföränderlig publiceringsversion
+        type: string
+        default: ""
   # Paused automatic trigger: push
   # push:
   # branches: [main]
@@ -35,7 +47,7 @@ jobs:
       - name: Checkout latest Treageweb
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.snapshot_sha || 'main' }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -46,7 +58,15 @@ jobs:
         id: ready
         env:
           PRESENTATION_REFRESH: ${{ github.event_name == 'workflow_dispatch' && inputs.presentation_refresh || false }}
-        run: node scripts/readiness.mjs
+          PYTHON_STAGE_ID: ${{ inputs.python_stage_id }}
+          PYTHON_STAGE_KEY: ${{ secrets[inputs.stage_key_secret] }}
+        run: |
+          if [ -n "$PYTHON_STAGE_ID" ]; then
+            node scripts/receive-python-snapshot.mjs
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/readiness.mjs
+          fi
 
       - name: Record publication snapshot
         id: snapshot
@@ -73,6 +93,13 @@ jobs:
       - name: Verify publisher
         run: node --test tests/*.test.mjs
 
+      - name: Receive exact encrypted Python web snapshot
+        if: ${{ inputs.python_stage_id != '' }}
+        env:
+          PYTHON_STAGE_ID: ${{ inputs.python_stage_id }}
+          PYTHON_STAGE_KEY: ${{ secrets[inputs.stage_key_secret] }}
+        run: node scripts/receive-python-snapshot.mjs
+
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
@@ -82,7 +109,13 @@ jobs:
           TREAGEWEB_USER: ${{ secrets.TREAGEWEB_USER }}
           TREAGEWEB_PASSWORD: ${{ secrets.TREAGEWEB_PASSWORD }}
           SITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-        run: node scripts/build.mjs
+          PYTHON_STAGE_ID: ${{ inputs.python_stage_id }}
+        run: |
+          if [ -n "$PYTHON_STAGE_ID" ]; then
+            node scripts/build.mjs "$RUNNER_TEMP/treageweb-python/dist" public
+          else
+            node scripts/build.mjs
+          fi
 
       - name: Upload encrypted website
         uses: actions/upload-pages-artifact@v3
@@ -93,10 +126,26 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
+      - name: Verify exact user-accessible research content
+        if: ${{ inputs.python_stage_id != '' }}
+        env:
+          TREAGEWEB_USER: ${{ secrets.TREAGEWEB_USER }}
+          TREAGEWEB_PASSWORD: ${{ secrets.TREAGEWEB_PASSWORD }}
+          USER_PUBLICATION_URL: ${{ steps.deployment.outputs.page_url }}
+        run: node scripts/verify-user-publication.mjs
+
+      - name: Retain authenticated user publication receipt
+        if: ${{ inputs.python_stage_id != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-publication-receipt
+          path: user-publication-receipt.json
+          retention-days: 7
+
   cleanup:
     name: Töm dist efter publiceringsförsöket
     needs: [readiness, publish]
-    if: ${{ always() && needs.readiness.outputs.ready == 'true' && needs.publish.result != 'skipped' }}
+    if: ${{ always() && needs.readiness.outputs.ready == 'true' && needs.publish.result == 'success' && inputs.python_stage_id == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -80,6 +80,33 @@ test('Treage must have consumed the same source runs as the delivered children',
     assert.equal(result.ready, false); assert.match(result.reason, /olika datakörningar/);
   });
 });
+test('local evening packages reuse owner deliveries by exact dataset and source version', async () => {
+  await withDeliveries(requiredProjects, async directory => {
+    const sources = {};
+    for (const [index, project] of requiredProjects.entries()) {
+      const file = path.join(directory, project, 'evening.json');
+      const receipt = JSON.parse(await readFile(file));
+      Object.assign(receipt, { execution_environment: 'local', working_tree_sha256: 'c'.repeat(64),
+        web_run_id: 'local-20261012T181500Z-12345678' });
+      Object.assign(receipt.data, { execution_environment: 'local', session: 'local_snapshot',
+        run_id: 'local-20261012T181200Z-12345678', revision: 'local-' + 'd'.repeat(40),
+        working_tree_sha256: receipt.working_tree_sha256, dataset_id: String(index + 1).repeat(64),
+        source_results: { source_dataset_id: 'e'.repeat(64) } });
+      if (project !== 'treage') sources[project] = { producer: project, batch_date: receipt.batch_date,
+        status: 'local_package_verified', dataset_id: receipt.data.dataset_id,
+        source_dataset_id: receipt.data.source_results.source_dataset_id };
+      await writeFile(file, JSON.stringify(receipt));
+    }
+    const file = path.join(directory, 'treage', 'evening.json');
+    const treage = JSON.parse(await readFile(file));
+    treage.data.sources = sources;
+    await writeFile(file, JSON.stringify(treage));
+    assert.equal((await publicationReadiness({ directory, now: evening })).ready, true);
+    treage.data.sources.insider.source_dataset_id = 'f'.repeat(64);
+    await writeFile(file, JSON.stringify(treage));
+    assert.equal((await publicationReadiness({ directory, now: evening })).ready, false);
+  });
+});
 test('modified or extra files invalidate the saved website proof', async () => {
   for (const name of ['index.html', 'extra.json']) await withDeliveries(requiredProjects, async directory => {
     await writeFile(path.join(directory, 'insider', name), 'changed');

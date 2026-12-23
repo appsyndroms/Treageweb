@@ -1,0 +1,50 @@
+/* Shared header branding for every module and central page. */
+.brand-logo {
+    display: inline-block;
+    width: 240px;
+    height: auto;
+    max-width: 100%;
+    vertical-align: middle;
+}
+.brand:has(> .brand-logo) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+}
+@media (max-width: 700px) {
+    .brand-logo { width: 200px; }
+    .brand:has(> .brand-logo) { display: block; }
+}
+
+/* The logo and either menu variant share a bottom-aligned header row. */
+.hero > .container:has(> .brand > .brand-logo) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    padding-top: 0;
+}
+.hero > .container:has(> .brand > .brand-logo) > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+.hero > .container:has(> .brand > .brand-logo) > .brand {
+    display: flex;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    align-items: end;
+    margin: 0 0 24px;
+    padding-right: 0;
+    line-height: 0;
+}
+.hero > .container:has(> .brand > .brand-logo) > :is(.project-switcher, .site-menu) {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    justify-self: end;
+    position: relative;
+    top: auto;
+    right: auto;
+    margin: 0 0 24px;
+}

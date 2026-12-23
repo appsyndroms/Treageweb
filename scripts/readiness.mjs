@@ -6,6 +6,13 @@ import { pathToFileURL } from 'node:url';
 
 export const requiredProjects = ['blankdiss', 'reports', 'treage', 'insider'];
 const sourceProjects = ['blankdiss', 'reports', 'insider'];
+const datasetId = /^[a-f0-9]{64}$/;
+
+function validLocalSource(source, producer, expected) {
+  return source?.producer === producer && source.batch_date === expected &&
+    source.status === 'local_package_verified' && datasetId.test(source.dataset_id || '') &&
+    datasetId.test(source.source_dataset_id || '');
+}
 
 function localClock(now) {
   return Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -38,7 +45,15 @@ function validData(data, producer, expected) {
     const hour = localClock(created).hour;
     if ((hour >= 6 && hour < 18) || reportDate(created) !== expected) return false;
   }
-  return producer !== 'treage' || sourceProjects.every(source => validData(data.sources?.[source], source, expected));
+  if (localSnapshot && !datasetId.test(data.dataset_id || '')) return false;
+  if (producer !== 'treage') return true;
+  if (localSnapshot) {
+    const sources = data.sources || {};
+    return sourceProjects.every(source => validLocalSource(sources[source], source, expected)) &&
+      Object.entries(sources).every(([name, source]) =>
+        [...sourceProjects, 'capital_actions'].includes(name) && validLocalSource(source, name, expected));
+  }
+  return sourceProjects.every(source => validData(data.sources?.[source], source, expected));
 }
 
 async function fileHashes(directory, prefix = '') {
@@ -68,7 +83,8 @@ async function readReceipt(directory, producer, expected) {
     : /^[1-9][0-9]*$/.test(String(receipt.web_run_id));
   if (receipt.version !== 1 || receipt.producer !== producer || receipt.batch_date !== expected ||
       !validData(receipt.data, producer, expected) || !receipt.files?.['index.html'] ||
-      !validWebRunId || !Number.isInteger(receipt.web_run_attempt)) {
+      !validWebRunId || !Number.isInteger(receipt.web_run_attempt) ||
+      (local && receipt.data.working_tree_sha256 !== receipt.working_tree_sha256)) {
     throw new Error('Kvällens färdiga datakörning eller webbbygge saknar giltigt kvitto');
   }
   const actual = await fileHashes(directory);
@@ -79,7 +95,7 @@ async function readReceipt(directory, producer, expected) {
   return receipt;
 }
 
-export async function publicationReadiness({ directory = 'dist', event = 'schedule', now = new Date(), presentationRefresh = false } = {}) {
+export async function publicationReadiness({ directory = 'dist', event = 'schedule', now = new Date(), presentationRefresh = false, pythonPublication = false } = {}) {
   const missing = [];
   for (const project of requiredProjects) {
     try {
@@ -92,7 +108,7 @@ export async function publicationReadiness({ directory = 'dist', event = 'schedu
   if (missing.length) return { ready: false, reason: 'Inväntar leverans: ' + missing.join(', ') };
   let expected = reportDate(now);
   const receipts = {};
-  if (presentationRefresh) {
+  if (presentationRefresh || pythonPublication) {
     if (event !== 'workflow_dispatch') return { ready: false, reason: 'Webbuppdatering kräver en uttrycklig manuell start.' };
     const local = localClock(now);
     const previous = new Date(Date.UTC(local.year, local.month - 1, local.day - 1)).toISOString().slice(0, 10);
@@ -109,9 +125,21 @@ export async function publicationReadiness({ directory = 'dist', event = 'schedu
   if (presentationRefresh && requiredProjects.some(project => !/^[0-9a-f]{40}$/.test(receipts[project].web_revision || ''))) {
     return { ready: false, reason: 'Webbuppdateringen kräver nya byggen med spårbar presentationsversion för alla fyra projekt.' };
   }
+  if (pythonPublication && requiredProjects.some(project => {
+    const r=receipts[project];
+    return r.execution_environment!=='local' || r.data.session!=='local_snapshot' ||
+      r.web_scope!=='verified-python-web-snapshot-v1' ||
+      !datasetId.test(r.parent_web_receipt_sha256 || '') || !datasetId.test(r.web_implementation_sha256 || '') ||
+      !Number.isFinite(Date.parse(r.web_completed_at)) || Date.parse(r.web_completed_at)>now.getTime();
+  })) return {ready:false,reason:'Python-publicering saknar exakt versionsbundet webbkvitto.'};
   for (const source of sourceProjects) {
     const used = receipts.treage.data.sources[source], delivered = receipts[source].data;
-    if (['run_id', 'run_attempt', 'revision', 'batch_date'].some(key => used[key] !== delivered[key])) {
+    const matching = receipts.treage.data.session === 'local_snapshot'
+      ? delivered.session === 'local_snapshot' && used.dataset_id === delivered.dataset_id &&
+        used.source_dataset_id === delivered.source_results?.source_dataset_id
+      : ['run_id', 'run_attempt', 'revision', 'batch_date'].every(key => used[key] === delivered[key]) &&
+        used.dataset_id === delivered.dataset_id;
+    if (!matching) {
       return { ready: false, reason: `Treage och ${source} bygger på olika datakörningar; inväntar samma kvällsomgång.` };
     }
   }
